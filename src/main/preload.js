@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('xk', {
   remote: {
     open: inv('remote:open'), list: inv('remote:list'), mkdir: inv('remote:mkdir'), rename: inv('remote:rename'), chmod: inv('remote:chmod'),
     delete: inv('remote:delete'), newFile: inv('remote:newFile'), close: inv('remote:close'), edit: inv('remote:edit'),
+    onMoved: on('remote:moved'),
   },
   local: {
     list: inv('local:list'), places: inv('local:places'), mkdir: inv('local:mkdir'), newFile: inv('local:newFile'), rename: inv('local:rename'),

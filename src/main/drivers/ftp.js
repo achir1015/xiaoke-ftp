@@ -2,7 +2,7 @@
 // FTP／FTPS（明示 TLS、隱含 TLS）
 const ftp = require('basic-ftp');
 const net = require('net');
-const { rjoin, rdir, rbase, rnorm, permString, Mutex } = require('./util');
+const { rjoin, rdir, rbase, rnorm, permString, Mutex, movedHint } = require('./util');
 
 function modeOf(perm) {
   if (!perm) return null;
@@ -26,6 +26,10 @@ class FtpDriver {
     c.ftp.verbose = !!this.opts.log;
     if (this.opts.log) c.ftp.log = (m) => this.opts.log(String(m).replace(/^(> PASS ).*/m, '$1******'));
     const secure = s.protocol === 'ftps' ? true : s.protocol === 'ftps-implicit' ? 'implicit' : false;
+    // access() 只回傳歡迎訊息（220），登入回覆（230）要另外接住，才看得到伺服器的轉移通知
+    let res;
+    const login = c.login.bind(c);
+    c.login = async (...a) => (res = await login(...a));
     try {
       await c.access({
         host: s.host,
@@ -37,6 +41,7 @@ class FtpDriver {
       });
     } catch (e) { c.close(); throw e; }
     this.client = c;
+    this.moved = movedHint(res && res.message);
     try { this.home = rnorm(await c.pwd()); } catch { this.home = '/'; }
     return this.home;
   }

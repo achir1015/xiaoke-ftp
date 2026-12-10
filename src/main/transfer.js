@@ -5,7 +5,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { Transform } = require('stream');
 const { EventEmitter } = require('events');
-const { createDriver, rjoin, rdir, rbase, rnorm, friendlyError } = require('./drivers');
+const { createDriver, rjoin, rdir, rbase, rnorm, friendlyError, movedHint } = require('./drivers');
 
 const ACTIVE = new Set(['queued', 'scanning', 'running', 'ask']);
 const FINAL = new Set(['done', 'error', 'canceled', 'skipped']);
@@ -222,6 +222,8 @@ class TransferManager extends EventEmitter {
         // 使用者按了暫停或取消：狀態已經設好
       } else {
         const msg = friendlyError(e);
+        const mv = movedHint(e && e.message);
+        if (mv && !b.movedSent) { b.movedSent = true; this.emit('moved', { host: b.site.host, port: b.site.port, label: b.label, moved: mv }); }
         const s = this.getSettings();
         if (TRANSIENT.test(String(e.message) + e.code + msg) && t.tries < (Number(s.retries) || 2)) {
           t.tries++; t.status = 'queued'; t.wantResume = true; t.retryAt = Date.now() + 3000; t.error = `${msg}（3 秒後第 ${t.tries} 次重試）`;

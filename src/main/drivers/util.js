@@ -34,8 +34,18 @@ class Mutex {
 }
 
 // 把各種錯誤翻成看得懂的中文
+// 資料助秘FTP伺服器空間不足時，會在登入訊息（230）或拒絕上傳（552）裡附上
+// 「ZF-MOVED ftp://ip:port 名稱」，表示上傳已轉到同網域的另一台伺服器（帳號密碼相同）
+function movedHint(text) {
+  const m = /ZF-MOVED\s+(ftps?):\/\/([^\s:/]+)(?::(\d+))?\S*\s*([^\r\n]*)/.exec(String(text || ''));
+  if (!m) return null;
+  return { url: `${m[1]}://${m[2]}${m[3] ? ':' + m[3] : ''}`, host: m[2], port: Number(m[3]) || 21, name: (m[4] || '').trim() || m[2] };
+}
+
 function friendlyError(e) {
   const msg = String((e && e.message) || e || '');
+  const mv = movedHint(msg);
+  if (mv) return `這台伺服器空間不足，上傳已轉到「${mv.name}」（${mv.url}，帳號密碼相同）`;
   const code = (e && (e.code || e.errno)) || '';
   if (/ENOTFOUND|EAI_AGAIN/.test(code + msg)) return '找不到這台主機，請確認主機名稱或網路';
   if (/ECONNREFUSED/.test(code + msg)) return '主機拒絕連線，請確認連接埠與伺服器是否開啟';
@@ -49,4 +59,4 @@ function friendlyError(e) {
   return msg || '發生未知錯誤';
 }
 
-module.exports = { rjoin, rdir, rbase, rnorm, permString, Mutex, friendlyError };
+module.exports = { rjoin, rdir, rbase, rnorm, permString, Mutex, friendlyError, movedHint };

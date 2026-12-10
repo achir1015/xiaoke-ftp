@@ -104,6 +104,7 @@ const transfers = new TransferManager({ getSettings: () => store.getSettings(), 
 transfers.on('changed', (d) => send('queue:changed', d));
 transfers.on('ask', (t) => { send('queue:ask', t); if (win && !win.isFocused()) win.flashFrame(true); });
 transfers.on('speed', (s) => send('queue:speed', s));
+transfers.on('moved', (m) => { send('remote:moved', m); if (win && !win.isFocused()) win.flashFrame(true); });
 transfers.on('state', (s) => send('queue:state', s));
 transfers.on('batchDone', (b) => {
   send('queue:batchDone', b);
@@ -164,7 +165,12 @@ handle('sites:pickKey', async () => {
 
 // 遠端
 handle('remote:open', async (input) => {
-  const site = store.fullSite(typeof input === 'string' ? input : input);
+  // movedFrom：資料助秘FTP伺服器空間不足轉到另一台時，用原站台的帳號密碼改連新的位址
+  let site;
+  if (input && typeof input === 'object' && input.movedFrom) {
+    const o = store.fullSite(input.movedFrom);
+    site = { ...o, id: undefined, host: input.host, port: input.port, name: `${input.name || input.host}（由「${o.name || o.host}」轉來）`, remotePath: '' };
+  } else site = store.fullSite(input);
   const d = createDriver(site, { verifyHostKey, log: (m) => log(siteLabel(site), m) });
   log(siteLabel(site), `正在連線 ${PROTOCOLS[site.protocol] ? PROTOCOLS[site.protocol].label : site.protocol} ${site.host}:${site.port || ''}`);
   let home;
@@ -174,7 +180,8 @@ handle('remote:open', async (input) => {
   if (site.id) store.touchSite(site.id);
   const start = site.remotePath ? rnorm(site.remotePath) : home;
   log(siteLabel(site), '連線成功');
-  return { sid, home, start, label: siteLabel(site), protocol: site.protocol, host: site.host, siteId: site.id || null, localPath: site.localPath || '' };
+  if (d.moved) log(siteLabel(site), `伺服器通知：空間不足，上傳已轉到「${d.moved.name}」${d.moved.url}`);
+  return { moved: d.moved || null, sid, home, start, label: siteLabel(site), protocol: site.protocol, host: site.host, siteId: site.id || null, localPath: site.localPath || '' };
 });
 handle('remote:list', async (sid, p) => { const s = sess(sid); return { path: rnorm(p), items: await s.d.list(p) }; });
 handle('remote:mkdir', (sid, p) => sess(sid).d.mkdir(p));

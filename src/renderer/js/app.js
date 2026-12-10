@@ -135,6 +135,7 @@ async function connect(target, { label } = {}) {
     setRemoteMsg('');
     dispatchEvent(new Event('xk:connected'));
     refreshSites();
+    if (r.moved) setTimeout(() => movedNotice(tab, r.moved, false), 300);
     return tab;
   } catch (e) {
     setRemoteMsg('');
@@ -142,6 +143,25 @@ async function connect(target, { label } = {}) {
     alertBox('連線失敗', e.message + (e.raw && e.raw !== e.message ? `\n\n（詳細：${e.raw}）` : ''));
     return null;
   }
+}
+
+// 資料助秘FTP伺服器空間不足時，會把上傳轉到同網域的另一台（帳號密碼相同）
+const movedShown = new Set();
+async function movedNotice(tab, mv, fromUpload) {
+  const key = (tab ? tab.id : '') + '>' + mv.url;
+  if (movedShown.has(key)) return;
+  movedShown.add(key);
+  voice.say('伺服器已轉移');
+  const msg = `「${tab ? tab.label : '這台伺服器'}」空間不足，伺服器已把上傳轉到另一台：\n\n` +
+    `↪ ${mv.name}（${mv.url}）\n\n` +
+    (fromUpload ? '剛才的上傳被拒絕了。' : '在這台仍然可以下載，但上傳會被拒絕。') +
+    `\n要用同一組帳號密碼改連「${mv.name}」嗎？（原本的連線分頁會保留）`;
+  if (!tab || !(await confirmBox('↪ 已轉到其他伺服器', msg, { okText: `改連「${mv.name}」`, cancelText: '先不要' }))) {
+    if (!tab) toast(`伺服器已轉到「${mv.name}」${mv.url}`, 'info', 8000);
+    return;
+  }
+  const t2 = await connect({ movedFrom: tab.target, host: mv.host, port: mv.port, name: mv.name }, { label: mv.name });
+  if (t2 && fromUpload) toast('已改連新的伺服器，請把剛才失敗的檔案重新上傳（「失敗」分頁可以重試）', 'info', 8000);
 }
 
 function setRemoteMsg(msg) {
@@ -488,6 +508,10 @@ async function main() {
     $('#sbUp').textContent = `↑ ${speedText(s.up)}`;
     const n = S.queue.activeCount();
     $('#sbQueue').textContent = n ? `佇列中 ${n} 個` : '';
+  });
+  xk.remote.onMoved((m) => {
+    const tab = S.tabs.find((t) => t.host === m.host) || activeTab();
+    movedNotice(tab, m.moved, true);
   });
   xk.queue.onBatchDone((b) => {
     const what = b.dir === 'down' ? '下載' : '上傳';
